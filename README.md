@@ -9,6 +9,11 @@ Proyecto final de Procesos Avanzados de Comunicaciones, Ingeniería Mecatrónica
   <img src="docs/fotos/dashboard.jpg" width="48%" alt="Dashboard de ThingsBoard con temperatura, humedad, potenciómetro e histórico"/>
 </p>
 
+<p align="center">
+  <a href="docs/video.mp4"><img src="docs/video_portada.jpg" width="35%" alt="Red CAN y tablero de ThingsBoard"/></a>
+  <br><sub>▶ Video en funcionamiento</sub>
+</p>
+
 ```
  Nodo 1 · sensores            Nodo 2 · actuadores           Nodo 3 · gateway
  potenciómetro, botón,        LED 1 (PWM) y LED 2           escucha todo el bus
