@@ -1,15 +1,13 @@
-# Red CAN de tres nodos ESP32 con monitoreo en la nube
+# Red CAN de tres nodos ESP32 con monitoreo en ThingsBoard
 
-Tres ESP32 se comunican por un **bus CAN** como en una red industrial o automotriz: un nodo lee sensores, otro mueve actuadores y el tercero funciona como **gateway**, que escucha todo el bus y publica los datos por **MQTT** en **ThingsBoard Cloud**, donde se ven en un dashboard en tiempo real.
+Tres ESP32 en un bus CAN a 500 kbit/s: el nodo 1 lee sensores, el nodo 2 mueve dos LEDs y el nodo 3 es un gateway que escucha todo el bus y lo publica por MQTT en ThingsBoard Cloud.
 
-Proyecto final de Procesos Avanzados de Comunicaciones, Ingeniería Mecatrónica, IPN UPIIH.
+Proyecto final de Procesos Avanzados de Comunicaciones, Ingeniería Mecatrónica, IPN UPIIH. Proyecto individual.
 
 <p align="center">
   <img src="docs/fotos/circuito.jpg" width="48%" alt="Los tres nodos ESP32 en la protoboard, cada uno con su transceptor CAN y su convertidor de niveles"/>
-  <img src="docs/fotos/prueba_dht11.jpg" width="29%" alt="Tocando el sensor DHT11 mientras la humedad sube en el dashboard"/>
+  <img src="docs/fotos/dashboard.jpg" width="48%" alt="Dashboard de ThingsBoard con temperatura, humedad, potenciómetro e histórico"/>
 </p>
-
-## Arquitectura
 
 ```
  Nodo 1 · sensores            Nodo 2 · actuadores           Nodo 3 · gateway
@@ -20,7 +18,57 @@ Proyecto final de Procesos Avanzados de Comunicaciones, Ingeniería Mecatrónica
           bus CAN 500 kbit/s · 120 Ω en cada extremo        ThingsBoard Cloud
 ```
 
-Cada ESP32 usa su controlador CAN interno (**TWAI**) con un transceptor **TJA1051** y un convertidor de niveles **TXS0108E**.
+## Requisitos
+
+**Hardware**
+
+- 3 × ESP32 DevKit (se usa el controlador CAN interno, TWAI)
+- 3 × transceptor CAN TJA1051 y 3 × convertidor de niveles TXS0108E
+- 2 × resistencia de 120 Ω para terminar el bus
+- Nodo 1: potenciómetro de 10 kΩ, push button y sensor DHT11
+- Nodo 2: 2 LEDs con resistencia de 220 Ω
+- Red Wi-Fi de 2.4 GHz para el nodo 3
+
+**Software**
+
+- Arduino IDE 2 con el paquete **esp32** de Espressif (versión 2.0 o más nueva, por `analogWrite`)
+- Bibliotecas: **DHT sensor library** y **Adafruit Unified Sensor** (nodo 1), **PubSubClient** (nodo 3)
+- Una cuenta de ThingsBoard Cloud con un dispositivo creado
+
+## Conexiones
+
+En los tres nodos el ESP32 habla con su TJA1051 a través del TXS0108E:
+
+| ESP32 | Va a |
+|---|---|
+| GPIO21 | TXD del transceptor (TX de CAN) |
+| GPIO22 | RXD del transceptor (RX de CAN) |
+| CANH / CANL | Par común a los tres nodos, con 120 Ω entre CANH y CANL en los dos extremos |
+
+| Nodo | Pin | Periférico |
+|---|---|---|
+| 1 | GPIO34 | Cursor del potenciómetro |
+| 1 | GPIO27 | Botón a GND (usa el pull-up interno) |
+| 1 | GPIO4 | Datos del DHT11 |
+| 2 | GPIO25 | LED 1 (brillo por PWM) |
+| 2 | GPIO26 | LED 2 (encendido / apagado) |
+
+## Cómo correrlo
+
+1. Clona el repositorio:
+   ```
+   git clone https://github.com/JosuePacheco05/red-can-MQTT.git
+   ```
+2. En ThingsBoard crea un dispositivo y copia su **Access Token**.
+3. Abre `nodo3_gateway_tb/nodo3_gateway_tb.ino` y llena los datos de conexión (vienen con valores de ejemplo):
+   ```cpp
+   const char* WIFI_SSID = "TU_RED_WIFI_2.4GHz";
+   const char* WIFI_PASS = "TU_CONTRASENA";
+   const char* TB_TOKEN  = "TU_ACCESS_TOKEN";
+   ```
+4. Sube cada carpeta a su ESP32 (placa *ESP32 Dev Module*): `nodo1_pot_tx`, `nodo2_led_rx` y `nodo3_gateway_tb`.
+5. Abre el monitor serie del nodo 3 a **115200 baudios**. Debe imprimir `Wi-Fi OK`, luego `Conectando a ThingsBoard... OK` y una línea `Publicado: {...}` cada segundo.
+6. En ThingsBoard, en la pestaña *Latest telemetry* del dispositivo, aparecen las claves que publica el gateway.
 
 ## Mensajes en el bus
 
@@ -28,48 +76,37 @@ Cada ESP32 usa su controlador CAN interno (**TWAI**) con un transceptor **TJA105
 |---|---|---|---|
 | `0x100` | 2 | Potenciómetro 0 a 4095 (byte alto, byte bajo) | 100 ms |
 | `0x101` | 1 | Estado del LED 2: 0 apagado, 1 encendido | 500 ms y al pulsar |
-| `0x102` | 3 | Temperatura × 10 (entero de 16 bits) + humedad (1 byte) | 2 s |
+| `0x102` | 3 | Temperatura × 10 (entero de 16 bits con signo) + humedad (1 byte) | 2 s |
 
-- El ADC es de 12 bits, así que el potenciómetro no cabe en un byte: se envía como `valor >> 8` y `valor & 0xFF` y el receptor lo une con `(data[0] << 8) | data[1]`.
-- La temperatura se multiplica por 10 y viaja como entero con signo, para conservar un decimal sin usar punto flotante (25.8 °C se envía como 258).
-- Un ID menor tiene más prioridad en el arbitraje del bus: el potenciómetro, que cambia más rápido, gana.
-- Si un nodo cae en *bus-off* por errores, se recupera solo con `twai_initiate_recovery()`.
+El potenciómetro va en dos bytes porque el ADC es de 12 bits; la temperatura va × 10 para conservar un decimal sin mandar flotantes. El ID más bajo gana el arbitraje, así que el potenciómetro tiene prioridad.
 
-## En funcionamiento
+## Telemetría en ThingsBoard
 
-<p align="center">
-  <img src="docs/fotos/dashboard.jpg" width="80%" alt="Dashboard de ThingsBoard con temperatura, humedad, potenciómetro e histórico"/>
-</p>
+El nodo 3 publica cada segundo en `v1/devices/me/telemetry`:
 
-El dashboard muestra la temperatura y la humedad con medidores, el potenciómetro en una barra, el estado del LED y un histórico de la última hora.
+```json
+{"pot": 4095, "brillo": 255, "led2": 0, "temperatura": 25.8, "humedad": 48}
+```
 
-<p align="center">
-  <img src="docs/fotos/dashboard_potenciometro.jpg" width="30%" alt="Potenciómetro al máximo: el dashboard marca 4095"/>
-  <img src="docs/fotos/nodo2_leds.jpg" width="33%" alt="Nodo 2: LED 1 a brillo completo y LED 2 apagado"/>
-  <img src="docs/fotos/gateway.jpg" width="35%" alt="Nodo 3, el gateway, conectado al bus"/>
-</p>
+`temperatura` y `humedad` solo aparecen cuando ya llegó al menos un mensaje `0x102`.
 
-Con el potenciómetro al máximo el dashboard recibe 4095 y el LED 1 del nodo 2 enciende a brillo completo, mientras el LED 2 sigue apagado porque el botón no está presionado. Al tocar el DHT11 la humedad sube en el dashboard en pocos segundos.
+## Si algo no funciona
 
-## Archivos
+- **El nodo 3 se queda en "Conectando a Wi-Fi":** el ESP32 solo ve redes de 2.4 GHz.
+- **`fallo (rc=5)` al conectar a ThingsBoard:** el token está mal copiado.
+- **No llegan mensajes entre nodos:** revisa que CANH y CANL no estén cruzados y que haya 120 Ω en los dos extremos (con todo apagado, entre CANH y CANL se miden unos 60 Ω).
+- **Un nodo deja de transmitir:** si cae en *bus-off* por errores, el nodo 1 se recupera solo con `twai_initiate_recovery()`; los otros dos se reinician con el botón EN.
 
-| Carpeta | Nodo |
-|---|---|
-| [`nodo1_pot_tx/`](nodo1_pot_tx) | Lee el potenciómetro (GPIO34), el botón (GPIO27) y el DHT11 (GPIO4), y transmite los tres mensajes |
-| [`nodo2_led_rx/`](nodo2_led_rx) | Recibe `0x100` y `0x101`: brillo del LED 1 (GPIO25) y estado del LED 2 (GPIO26) |
-| [`nodo3_gateway_tb/`](nodo3_gateway_tb) | Recibe todo, arma un JSON y lo publica en `v1/devices/me/telemetry` |
+## Estructura
 
-En los tres nodos el transceptor va en GPIO21 (TX) y GPIO22 (RX).
-
-## Cómo probarlo
-
-1. Arduino IDE con el paquete **esp32** de Espressif y las bibliotecas **DHT sensor library** (Adafruit) y **PubSubClient**.
-2. En ThingsBoard crea un dispositivo y copia su *Access Token*.
-3. En `nodo3_gateway_tb.ino` escribe tu red Wi-Fi de 2.4 GHz, su contraseña y el token (vienen con valores de ejemplo).
-4. Sube cada programa a su ESP32 y une los tres transceptores con el par CANH y CANL, con 120 Ω en los dos extremos.
-
-La conexión con el broker también se puede probar sin el ESP32, con `mosquitto_pub` desde Windows o desde un contenedor Docker; el reporte trae los comandos.
+```
+nodo1_pot_tx/       potenciómetro, botón y DHT11 -> bus CAN
+nodo2_led_rx/       bus CAN -> LED 1 (PWM) y LED 2
+nodo3_gateway_tb/   bus CAN -> JSON -> MQTT -> ThingsBoard
+docs/fotos/         fotos del montaje y del dashboard
+docs/reporte_red_can.pdf
+```
 
 ## Documentación
 
-El [reporte técnico](docs/reporte_red_can.pdf) cubre la capa física de CAN, la trama, el arbitraje y el manejo de errores, el controlador TWAI, MQTT y ThingsBoard, las conexiones de cada nodo y las pruebas.
+El [reporte técnico](docs/reporte_red_can.pdf) explica la capa física de CAN, la trama, el arbitraje, el manejo de errores, el controlador TWAI, MQTT y las pruebas.

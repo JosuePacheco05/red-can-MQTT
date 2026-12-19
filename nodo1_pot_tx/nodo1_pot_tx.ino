@@ -54,7 +54,7 @@ void setup() {
 void loop() {
   unsigned long ahora = millis();
 
-  // --- Boton con antirrebote: cada pulsacion cambia el estado del LED 2 ---
+  // Boton con antirrebote: cada pulsacion cambia el estado del LED 2
   bool lectura = digitalRead(BTN_PIN);
   if (lectura != ultimoBoton && ahora - tRebote > 50) {
     tRebote = ahora;
@@ -68,7 +68,7 @@ void loop() {
     }
   }
 
-  // --- Potenciometro cada 100 ms ---
+  // Potenciometro cada 100 ms
   if (ahora - tPot >= 100) {
     tPot = ahora;
     uint16_t valor = analogRead(POT_PIN);
@@ -76,14 +76,14 @@ void loop() {
     enviarCAN(ID_POT, d, 2);
   }
 
-  // --- Estado del boton cada 500 ms (por si algun nodo se reinicia) ---
+  // Estado del boton cada 500 ms (por si algun nodo se reinicia)
   if (ahora - tBtn >= 500) {
     tBtn = ahora;
     uint8_t d[1] = { (uint8_t)estadoLed2 };
     enviarCAN(ID_BTN, d, 1);
   }
 
-  // --- Temperatura y humedad cada 2 s (el DHT11 no lee mas rapido) ---
+  // Temperatura y humedad cada 2 s (el DHT11 no lee mas rapido)
   if (ahora - tTemp >= 2000) {
     tTemp = ahora;
     float temp = dht.readTemperature();

@@ -6,13 +6,12 @@
 #include <PubSubClient.h>
 #include "driver/twai.h"
 
-// ======= DATOS DE CONEXION =======
+// Datos de conexion
 const char* WIFI_SSID = "TU_RED_WIFI_2.4GHz";
 const char* WIFI_PASS = "TU_CONTRASENA";
 const char* TB_TOKEN  = "TU_ACCESS_TOKEN";        // Access token del dispositivo en ThingsBoard
 const char* TB_HOST   = "mqtt.thingsboard.cloud"; // ThingsBoard Cloud
 const int   TB_PORT   = 1883;
-// =================================
 
 #define CAN_TX  GPIO_NUM_21
 #define CAN_RX  GPIO_NUM_22
